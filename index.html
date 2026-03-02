@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ботаникАИ — Умная Эко-Камера</title>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+        body { font-family: 'Montserrat', sans-serif; background-color: #000; height: 100vh; width: 100vw; overflow: hidden; color: #fff; }
+
+        /* --- КАМЕРА --- */
+        .camera-container { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; justify-content: flex-end; z-index: 1; background: #111; }
+        #camera-stream { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; z-index: -1; }
+        
+        #camera-error {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+            display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 30px; z-index: 20; display: none;
+        }
+        #camera-error h2 { margin: 15px 0; font-size: 1.5em; }
+        #camera-error p { color: #aaa; margin-bottom: 25px; font-size: 0.9em; line-height: 1.4; }
+        .grant-btn { background: #28C76F; color: white; border: none; padding: 15px 30px; font-size: 1.1em; border-radius: 30px; cursor: pointer; font-weight: 600; font-family: 'Montserrat', sans-serif; transition: transform 0.2s; box-shadow: 0 4px 15px rgba(40,199,111,0.4); }
+        .grant-btn:active { transform: scale(0.95); }
+
+        .flash-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: white; opacity: 0; pointer-events: none; z-index: 10; }
+        .flash-anim { animation: flashEffect 0.4s ease-out; }
+        @keyframes flashEffect { 0% { opacity: 1; } 100% { opacity: 0; } }
+
+        /* Панель камеры */
+        .camera-controls { padding: 40px 30px; display: flex; justify-content: space-between; align-items: center; background: linear-gradient(to top, rgba(0,0,0,0.9), transparent); z-index: 5; }
+        .ctrl-btn { width: 55px; height: 55px; background: rgba(255, 255, 255, 0.15); backdrop-filter: blur(15px); -webkit-backdrop-filter: blur(15px); border: 1px solid rgba(255,255,255,0.3); border-radius: 50%; display: flex; justify-content: center; align-items: center; font-size: 24px; cursor: pointer; transition: transform 0.2s; }
+        .ctrl-btn:active { transform: scale(0.85); background: rgba(255,255,255,0.4); }
+        .capture-btn { width: 85px; height: 85px; background: rgba(255, 255, 255, 0.3); border: 4px solid white; border-radius: 50%; display: flex; justify-content: center; align-items: center; cursor: pointer; }
+        .capture-btn .inner-circle { width: 65px; height: 65px; background: white; border-radius: 50%; transition: all 0.2s; }
+        .capture-btn:active .inner-circle { transform: scale(0.8); background: #28C76F; }
+        input[type="file"] { display: none; }
+
+        /* --- КНОПКА ЧАТА --- */
+        .chat-toggle-btn { position: absolute; top: 30px; right: 20px; width: 60px; height: 60px; background: rgba(255, 255, 255, 0.2); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border: 1px solid rgba(255,255,255,0.5); border-radius: 50%; display: flex; justify-content: center; align-items: center; font-size: 28px; cursor: pointer; z-index: 100; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3); animation: pulse 2.5s infinite; transition: transform 0.3s; }
+        .chat-toggle-btn:active { transform: scale(0.9); }
+        @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(40, 199, 111, 0.7); } 70% { box-shadow: 0 0 0 15px rgba(40, 199, 111, 0); } 100% { box-shadow: 0 0 0 0 rgba(40, 199, 111, 0); } }
+
+        /* --- ЧАТ (ГЛАССМОРФИЗМ) --- */
+        .chat-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); z-index: 200; display: flex; justify-content: flex-end; opacity: 0; pointer-events: none; transition: opacity 0.4s ease; }
+        .chat-panel { width: 100%; max-width: 450px; height: 100%; background: linear-gradient(135deg, rgba(255,255,255,0.15) 0%, rgba(255,255,255,0.05) 100%); backdrop-filter: blur(30px); -webkit-backdrop-filter: blur(30px); border-left: 1px solid rgba(255, 255, 255, 0.2); display: flex; flex-direction: column; transform: translateX(100%); transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1); }
+        .chat-overlay.active { opacity: 1; pointer-events: all; }
+        .chat-overlay.active .chat-panel { transform: translateX(0); }
+
+        .chat-header { padding: 20px; background: rgba(0, 0, 0, 0.2); border-bottom: 1px solid rgba(255, 255, 255, 0.1); display: flex; justify-content: space-between; align-items: center; font-weight: 800; font-size: 1.2em; }
+        .close-btn { background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255,255,255,0.3); border-radius: 50%; width: 40px; height: 40px; color: white; font-size: 18px; cursor: pointer; display: flex; justify-content: center; align-items: center; transition: all 0.2s; }
+        .close-btn:active { transform: scale(0.8) rotate(90deg); background: rgba(255, 50, 50, 0.5); }
+
+        .chat-messages { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 15px; scroll-behavior: smooth; }
+        .message { max-width: 90%; padding: 15px; border-radius: 20px; font-size: 0.95em; line-height: 1.5; animation: slideUp 0.4s cubic-bezier(0.2, 0.8, 0.2, 1); word-wrap: break-word; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        .message.bot { background: rgba(255, 255, 255, 0.95); color: #111; align-self: flex-start; border-bottom-left-radius: 4px; }
+        .message.user { background: linear-gradient(135deg, #28C76F, #1a4d2e); color: white; align-self: flex-end; border-bottom-right-radius: 4px; }
+        .user-photo { width: 100%; border-radius: 12px; margin-top: 8px; border: 2px solid rgba(255,255,255,0.3); }
+
+        .ai-plant-card { background: linear-gradient(145deg, #ffffff, #f0fdf4); border-radius: 16px; padding: 15px; margin-top: 10px; margin-bottom: 10px; border: 1px solid #dcfce7; color: #166534; font-size: 0.95em; box-shadow: 0 10px 25px rgba(0,0,0,0.05); }
+        .ai-plant-card h3 { font-size: 1.2em; margin-bottom: 10px; color: #14532d; border-bottom: 2px solid #22c55e; padding-bottom: 5px; display: inline-block; }
+        .ai-plant-card b { color: #15803d; }
+        .ai-plant-card p { margin-bottom: 8px; }
+
+        .loader { display: inline-block; width: 20px; height: 20px; border: 3px solid rgba(40, 199, 111, 0.3); border-radius: 50%; border-top-color: #28C76F; animation: spin 1s ease-in-out infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .chat-input { padding: 20px; background: rgba(0, 0, 0, 0.3); display: flex; gap: 10px; border-top: 1px solid rgba(255,255,255,0.1); }
+        .chat-input input { flex: 1; padding: 15px; border-radius: 25px; border: 1px solid rgba(255,255,255,0.3); background: rgba(255,255,255,0.15); color: white; font-family: 'Montserrat', sans-serif; outline: none; }
+        .chat-input input::placeholder { color: rgba(255,255,255,0.6); }
+        .chat-input button { width: 50px; height: 50px; border-radius: 50%; background: #28C76F; border: none; color: white; font-size: 20px; cursor: pointer; transition: transform 0.2s; }
+        .chat-input button:active { transform: scale(0.9); }
+    </style>
+</head>
+<body>
+
+    <div class="camera-container">
+        <!-- Атрибут muted критически важен для автозапуска на телефонах -->
+        <video id="camera-stream" autoplay playsinline muted></video>
+        <div class="flash-overlay" id="flash"></div>
+
+        <!-- Экран ошибки если камера не загрузилась -->
+        <div id="camera-error">
+            <div style="font-size: 60px; margin-bottom: 10px;">📷</div>
+            <h2>Разрешите доступ</h2>
+            <p>Браузер заблокировал камеру.<br>Нажмите кнопку ниже, чтобы включить её!</p>
+            <button class="grant-btn" onclick="initCamera()">Включить камеру</button>
+        </div>
+
+        <div class="chat-toggle-btn" onclick="openChat()">💬</div>
+
+        <div class="camera-controls">
+            <label class="ctrl-btn" for="gallery-upload">🖼️</label>
+            <input id="gallery-upload" type="file" accept="image/*" onchange="handleGalleryUpload(this)">
+
+            <div class="capture-btn" onclick="takePhoto()"><div class="inner-circle"></div></div>
+            <div class="ctrl-btn" onclick="flipCamera()">🔄</div>
+        </div>
+    </div>
+
+    <div class="chat-overlay" id="chat-overlay" onclick="closeChatOverlay(event)">
+        <div class="chat-panel" id="chat-panel" onclick="event.stopPropagation()">
+            <div class="chat-header">
+                <div>🤖 ботаникАИ</div>
+                <button class="close-btn" onclick="closeChat()">✖</button>
+            </div>
+            <div class="chat-messages" id="chat-messages">
+                <div class="message bot">
+                    Привет! Я <b>ботаникАИ</b> 🌿<br>Я работаю на базе умного роутера нейросетей. Просто сфоткай мне растение, и я расскажу о нём всё!
+                </div>
+            </div>
+            <div class="chat-input">
+                <input type="text" id="user-input" placeholder="Спроси меня о чем-то..." onkeypress="handleKeyPress(event)">
+                <button onclick="sendTextMessage()">➤</button>
+            </div>
+        </div>
+    </div>
+
+    <canvas id="canvas" style="display: none;"></canvas>
+
+    <script>
+        // ВАШ КЛЮЧ ОТ OPENROUTER
+        const API_KEY = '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';
+        const API_URL = 'https://openrouter.ai/api/v1/chat/completions';
+        
+        let chatHistory =[];
+
+        const systemInstruction = `Ты ботаникАИ — дружелюбный эксперт-ботаник. Отвечай ВСЕГДА на русском языке!
+        1. Ищи растения на фото, даже самые маленькие.
+        2. Оформляй найденные растения СТРОГО ТАК:
+        <div class="ai-plant-card">
+            <h3>🌿 [Название]</h3>
+            <p><b>🩺 Состояние:</b> [Оцени здоровье]</p>
+            <p><b>💡 Факт:</b> [Интересный факт]</p>
+            <p><b>💧 Полив:</b>[Рекомендация]</p>
+            <p><b>☀️ Свет:</b> [Рекомендация]</p>
+        </div>
+        3. Не пиши теги \`\`\`html. Пиши сразу карточку.`;
+
+        // --- ЛОГИКА КАМЕРЫ ---
+        const video = document.getElementById('camera-stream');
+        const canvas = document.getElementById('canvas');
+        const errorScreen = document.getElementById('camera-error');
+        let currentFacingMode = 'environment'; 
+
+        // Автозапуск камеры
+        async function initCamera() {
+            try {
+                if (window.stream) window.stream.getTracks().forEach(track => track.stop());
+                const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: currentFacingMode } });
+                video.srcObject = stream; 
+                window.stream = stream;
+                await video.play();
+                errorScreen.style.display = 'none'; // Убираем ошибку
+            } catch (err) { 
+                console.error("Камера недоступна", err); 
+                errorScreen.style.display = 'flex'; // Показываем ошибку
+            }
+        }
+        
+        function flipCamera() { currentFacingMode = currentFacingMode === 'user' ? 'environment' : 'user'; initCamera(); }
+        
+        // Включаем камеру при загрузке сайта
+        window.addEventListener('DOMContentLoaded', initCamera);
+        
+        // Защита для iPhone: если видео на паузе, включаем его при первом клике по экрану
+        document.body.addEventListener('click', () => {
+            if (video.paused) {
+                video.play().catch(e => console.log(e));
+            }
+        }, { once: true });
+
+        // --- УМНОЕ СЖАТИЕ ФОТО И ОТПРАВКА ---
+        function takePhoto() {
+            if (!window.stream) return; 
+            const flash = document.getElementById('flash');
+            flash.classList.remove('flash-anim'); void flash.offsetWidth; flash.classList.add('flash-anim');
+            
+            if (video.videoWidth) {
+                // Сжимаем фото, чтобы ИИ отвечал мгновенно и не зависал
+                const MAX_WIDTH = 800;
+                const scaleSize = MAX_WIDTH / video.videoWidth;
+                canvas.width = MAX_WIDTH;
+                canvas.height = video.videoHeight * scaleSize;
+                
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                
+                sendToAI(null, canvas.toDataURL('image/jpeg', 0.7));
+            }
+        }
+
+        // Сжатие при загрузке из галереи
+        function handleGalleryUpload(input) {
+            if (input.files && input.files[0]) {
+                const reader = new FileReader();
+                reader.onload = function(e) { 
+                    const img = new Image();
+                    img.onload = function() {
+                        const MAX_WIDTH = 800;
+                        let width = img.width;
+                        let height = img.height;
+                        
+                        if (width > MAX_WIDTH) {
+                            height = Math.round((height * MAX_WIDTH) / width);
+                            width = MAX_WIDTH;
+                        }
+                        
+                        canvas.width = width;
+                        canvas.height = height;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, width, height);
+                        
+                        sendToAI(null, canvas.toDataURL('image/jpeg', 0.7));
+                    }
+                    img.src = e.target.result;
+                };
+                reader.readAsDataURL(input.files[0]);
+            }
+        }
+
+        // --- ЧАТ UI ---
+        const chatOverlay = document.getElementById('chat-overlay');
+        const chatMessages = document.getElementById('chat-messages');
+        const userInput = document.getElementById('user-input');
+
+        function openChat() { chatOverlay.classList.add('active'); history.pushState({ chatOpen: true }, "Chat"); }
+        function closeChat() { chatOverlay.classList.remove('active'); if (history.state && history.state.chatOpen) history.back(); }
+        function closeChatOverlay(e) { if (e.target === chatOverlay) closeChat(); }
+        window.addEventListener('popstate', () => { if (chatOverlay.classList.contains('active')) chatOverlay.classList.remove('active'); });
+
+        function addMessage(htmlContent, sender, id = null) {
+            const msgDiv = document.createElement('div');
+            msgDiv.className = `message ${sender}`; msgDiv.innerHTML = htmlContent;
+            if (id) msgDiv.id = id;
+            chatMessages.appendChild(msgDiv); chatMessages.scrollTop = chatMessages.scrollHeight;
+            return msgDiv;
+        }
+
+        function sendTextMessage() {
+            const text = userInput.value.trim();
+            if (!text) return;
+            userInput.value = "";
+            sendToAI(text, null);
+        }
+        function handleKeyPress(e) { if (e.key === 'Enter') sendTextMessage(); }
+
+        // --- УНИВЕРСАЛЬНЫЙ БЕСПЛАТНЫЙ ИИ РОУТЕР ---
+        async function sendToAI(text, imgSrc) {
+            openChat();
+            
+            let userHtml = "";
+            let apiContent =[];
+
+            if (imgSrc) {
+                userHtml = `Посмотри на это фото! 📸<br><img class="user-photo" src="${imgSrc}">`;
+                apiContent.push({ type: "text", text: "Просканируй это фото. Найди растения и расскажи о них." });
+                apiContent.push({ type: "image_url", image_url: { url: imgSrc } });
+            } else if (text) {
+                userHtml = text;
+                apiContent.push({ type: "text", text: text });
+            }
+
+            addMessage(userHtml, 'user');
+
+            if (chatHistory.length > 0 && chatHistory[chatHistory.length - 1].role === "user") {
+                chatHistory.pop();
+            }
+
+            chatHistory.push({ role: "user", content: apiContent });
+
+            const loadingId = 'loading-' + Date.now();
+            addMessage(`<div style="display:flex; align-items:center; gap:10px;"><div class="loader"></div>ИИ анализирует...</div>`, 'bot', loadingId);
+
+            // ИСПОЛЬЗУЕМ openrouter/free
+            // Этот параметр автоматически выбирает ЛЮБУЮ доступную сейчас бесплатную модель с поддержкой зрения!
+            const requestBody = {
+                model: "openrouter/free", 
+                messages:[
+                    { role: "system", content: systemInstruction },
+                    ...chatHistory
+                ]
+            };
+
+            try {
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: { 
+                        'Authorization': `Bearer ${API_KEY}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(requestBody)
+                });
+
+                const data = await response.json();
+                document.getElementById(loadingId).remove();
+
+                if (data.error) {
+                    addMessage(`🛑 <b>Ошибка сети:</b> ${data.error.message || 'Сбой на сервере ИИ'}`, 'bot');
+                    chatHistory.pop();
+                    return;
+                }
+
+                if (data.choices && data.choices[0].message) {
+                    let aiText = data.choices[0].message.content;
+                    aiText = aiText.replace(/```html/g, '').replace(/```/g, '').trim(); 
+                    addMessage(aiText, 'bot');
+                    chatHistory.push({ role: "assistant", content: aiText });
+                } else {
+                    addMessage("Ответ не получен. Попробуй еще раз! 🤖", 'bot');
+                    chatHistory.pop();
+                }
+            } catch (error) {
+                console.error(error);
+                document.getElementById(loadingId).remove();
+                addMessage("Нет интернета или сервер недоступен! 🔌", 'bot');
+                chatHistory.pop();
+            }
+        }
+    </script>
+</body>
+</html>
